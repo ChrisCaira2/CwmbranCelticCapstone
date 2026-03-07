@@ -255,6 +255,23 @@
   text-align: center;
 }
 
+/* Error state */
+.upload-error {
+  margin-top: 1.25rem;
+  padding: 0.85rem 1rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.upload-error p {
+  color: #dc2626;
+  font-size: 0.85rem;
+  font-weight: 500;
+  margin: 0;
+}
+
 /* Games section */
 .games-section h2 {
   font-size: 1.2rem;
@@ -399,6 +416,13 @@
   transform: translateY(-2px);
 }
 
+.category-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1rem 0.5rem;
+}
+
 .category-icon {
   display: inline-flex;
   align-items: center;
@@ -408,7 +432,6 @@
   background: var(--green-50);
   border-radius: 8px;
   font-size: 1.1rem;
-  margin: 1rem 1rem 0.5rem;
 }
 
 .category-name {
@@ -423,6 +446,25 @@
   display: block;
   background: black;
   border-radius: 0 0 16px 16px;
+}
+
+.download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: var(--gray-50);
+  border: 1px solid var(--gray-100);
+  border-radius: 8px;
+  color: var(--gray-500);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.download-btn:hover {
+  background: var(--green-50);
+  color: var(--green-700);
 }
 
 .video-placeholder {

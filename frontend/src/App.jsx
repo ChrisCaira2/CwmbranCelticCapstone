@@ -2,21 +2,21 @@ import { useState, useRef } from 'react'
 import logo from './assets/image.png'
 import './App.css'
 
-const gameNameFromZip = (filename) => {
-  const base = filename.replace(/\.zip$/i, '')
-  const cleaned = base
-    .replace(/[_\-]+/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .trim()
-  return cleaned || filename
-}
+const API_URL = 'http://localhost:5001'
 
-const PLACEHOLDER_CATEGORIES = [
-  { type: 'Goals', icon: '⚽', videoUrl: '' },
-  { type: 'Corners', icon: '🚩', videoUrl: '' },
-  { type: 'Free Kicks', icon: '🥅', videoUrl: '' },
-  { type: 'Throw-ins', icon: '🤾', videoUrl: '' },
-]
+const CATEGORY_ICONS = {
+  'Shot on Goal': '🎯',
+  'Corner': '🚩',
+  'Attack': '⚔️',
+  'Defence': '🛡️',
+  'Goal': '⚽',
+  'Transition A-D': '🔄',
+  'Transition D-A': '🔁',
+  'Press': '💨',
+  'Yellow Card': '🟡',
+  'Throw In': '🤾',
+  'Free Kick': '🥅',
+}
 
 function App() {
   const [file, setFile] = useState(null)
@@ -25,11 +25,13 @@ function App() {
   const [progress, setProgress] = useState(0)
   const [games, setGames] = useState([])
   const [selectedGame, setSelectedGame] = useState(null)
+  const [error, setError] = useState(null)
   const inputRef = useRef()
 
   const handleFile = (f) => {
     if (f && f.name.endsWith('.zip')) {
       setFile(f)
+      setError(null)
     }
   }
 
@@ -43,20 +45,46 @@ function App() {
     if (!file) return
     setUploading(true)
     setProgress(0)
+    setError(null)
 
-    for (let i = 0; i <= 100; i += 10) {
-      await new Promise((r) => setTimeout(r, 150))
-      setProgress(i)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+
+      const xhr = new XMLHttpRequest()
+      const response = await new Promise((resolve, reject) => {
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable) {
+            setProgress(Math.round((e.loaded / e.total) * 90))
+          }
+        })
+        xhr.addEventListener('load', () => {
+          setProgress(100)
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(JSON.parse(xhr.responseText))
+          } else {
+            const err = JSON.parse(xhr.responseText)
+            reject(new Error(err.error || 'Upload failed'))
+          }
+        })
+        xhr.addEventListener('error', () => reject(new Error('Network error')))
+        xhr.open('POST', `${API_URL}/api/upload`)
+        xhr.send(formData)
+      })
+
+      const game = response.game
+      game.categories = game.categories.map((cat) => ({
+        ...cat,
+        icon: CATEGORY_ICONS[cat.type] || '🎬',
+        videoUrl: cat.videoUrl ? `${API_URL}${cat.videoUrl}` : '',
+      }))
+      if (!game.date) game.date = new Date().toISOString().split('T')[0]
+
+      setGames((prev) => [game, ...prev])
+    } catch (err) {
+      setError(err.message)
     }
 
-    // TODO: Replace with real API call — backend returns game folders with categorized videos
-    const newGame = {
-      id: Date.now(),
-      name: gameNameFromZip(file.name),
-      date: new Date().toISOString().split('T')[0],
-      categories: PLACEHOLDER_CATEGORIES,
-    }
-    setGames((prev) => [newGame, ...prev])
     setUploading(false)
     setFile(null)
     setProgress(0)
@@ -134,7 +162,15 @@ function App() {
                   <div className="progress-bar-bg">
                     <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
                   </div>
-                  <div className="progress-text">Processing... {progress}%</div>
+                  <div className="progress-text">
+                    {progress < 90 ? `Uploading... ${progress}%` : 'Processing clips...'}
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <div className="upload-error">
+                  <p>{error}</p>
                 </div>
               )}
             </div>
@@ -177,7 +213,28 @@ function App() {
             <div className="categories-grid">
               {selectedGame.categories.map((cat) => (
                 <div key={cat.type} className="category-card">
-                  <div className="category-icon">{cat.icon}</div>
+                  <div className="category-card-header">
+                    <div className="category-icon">{cat.icon}</div>
+                    {cat.videoUrl && (
+                      <button
+                        className="download-btn"
+                        title={`Download ${cat.type}`}
+                        onClick={() => {
+                          fetch(cat.videoUrl)
+                            .then(res => res.blob())
+                            .then(blob => {
+                              const a = document.createElement('a')
+                              a.href = URL.createObjectURL(blob)
+                              a.download = `${selectedGame.name} - ${cat.type}.mp4`
+                              a.click()
+                              URL.revokeObjectURL(a.href)
+                            })
+                        }}
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                      </button>
+                    )}
+                  </div>
                   <div className="category-name">{cat.type}</div>
                   <div className="category-video">
                     {cat.videoUrl ? (
