@@ -4,8 +4,11 @@ import zipfile
 import subprocess
 import tempfile
 import shutil
+import traceback
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+
+from veo_importer import VeoImportError, import_match_archives_from_veo
 
 app = Flask(__name__)
 CORS(app, origins=os.environ.get("CORS_ORIGINS", "*").split(","))
@@ -106,33 +109,35 @@ def concatenate_clips(clips, output_path):
         os.unlink(list_path)
 
 
-@app.route("/api/upload", methods=["POST"])
-def upload():
-    if "file" not in request.files:
-        return jsonify({"error": "No file provided"}), 400
+def build_game_payload(game_id, categories):
+    categories.sort(key=lambda c: c["type"])
+    return {
+        "id": game_id,
+        "name": game_id.replace("_", " ").replace("-", " "),
+        "date": None,
+        "categories": categories,
+    }
 
-    zip_file = request.files["file"]
-    if not zip_file.filename.endswith(".zip"):
-        return jsonify({"error": "File must be a .zip"}), 400
 
-    zip_name = os.path.splitext(zip_file.filename)[0]
+def process_zip_file(zip_path, original_filename):
+    zip_name = os.path.splitext(original_filename)[0]
     game_dir = os.path.join(OUTPUT_DIR, zip_name)
     if os.path.exists(game_dir):
         shutil.rmtree(game_dir)
     os.makedirs(game_dir)
 
     with tempfile.TemporaryDirectory() as tmp:
-        zip_path = os.path.join(tmp, zip_file.filename)
-        zip_file.save(zip_path)
+        extract_root = os.path.join(tmp, "extracted")
+        os.makedirs(extract_root, exist_ok=True)
 
         with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(tmp)
+            zf.extractall(extract_root)
 
-        groups = sort_clips(tmp)
+        groups = sort_clips(extract_root)
 
         if not groups:
             shutil.rmtree(game_dir, ignore_errors=True)
-            return jsonify({"error": "No categorizable video clips found in zip"}), 400
+            raise ValueError("No categorizable video clips found in zip")
 
         categories = []
         for category, clips in groups.items():
@@ -145,15 +150,69 @@ def upload():
                 "videoUrl": f"/output/{zip_name}/{safe_name}.mp4",
             })
 
-    categories.sort(key=lambda c: c["type"])
+    return build_game_payload(zip_name, categories)
+
+
+@app.route("/api/upload", methods=["POST"])
+def upload():
+    if "file" not in request.files:
+        return jsonify({"error": "No file provided"}), 400
+
+    zip_file = request.files["file"]
+    if not zip_file.filename.endswith(".zip"):
+        return jsonify({"error": "File must be a .zip"}), 400
+
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_path = os.path.join(tmp, zip_file.filename)
+        zip_file.save(zip_path)
+        try:
+            game = process_zip_file(zip_path, zip_file.filename)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
 
     return jsonify({
-        "game": {
-            "id": zip_name,
-            "name": zip_name.replace("_", " ").replace("-", " "),
-            "date": None,
-            "categories": categories,
-        }
+        "game": game
+    })
+
+
+@app.route("/api/import/veo", methods=["POST"])
+def import_veo():
+    veo_result = None
+    try:
+        veo_result = import_match_archives_from_veo()
+    except VeoImportError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({"error": f"Unexpected Veo import failure: {exc}"}), 500
+
+    archives = veo_result["archives"]
+    downloads_dir = veo_result["downloads_dir"]
+    imported_games = []
+    skipped = []
+
+    try:
+        for archive in archives:
+            try:
+                print(f"[veo-import] Processing downloaded zip {archive['filename']}", flush=True)
+                imported_games.append(process_zip_file(archive["path"], archive["filename"]))
+            except ValueError as exc:
+                skipped.append({
+                    "filename": archive["filename"],
+                    "reason": str(exc),
+                })
+    finally:
+        shutil.rmtree(downloads_dir, ignore_errors=True)
+
+    if not imported_games:
+        return jsonify({
+            "error": "No Veo downloads could be processed into categorized clips",
+            "skipped": skipped,
+        }), 400
+
+    return jsonify({
+        "games": imported_games,
+        "skipped": skipped,
     })
 
 

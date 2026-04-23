@@ -75,6 +75,42 @@
   margin-bottom: 1.5rem;
 }
 
+.import-actions {
+  margin-bottom: 1.5rem;
+}
+
+.secondary-btn {
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--green-100);
+  background: white;
+  color: var(--green-700);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.secondary-btn:hover {
+  border-color: var(--green-500);
+  background: var(--green-50);
+}
+
+.secondary-btn:disabled {
+  cursor: not-allowed;
+  color: var(--gray-400);
+  border-color: var(--gray-200);
+  background: var(--gray-50);
+}
+
+.import-help {
+  margin-top: 0.65rem;
+  margin-bottom: 0;
+  color: var(--gray-500);
+  font-size: 0.8rem;
+}
+
 /* Drop zone */
 .dropzone {
   border: 2px dashed var(--gray-200);
@@ -267,6 +303,22 @@
 
 .upload-error p {
   color: #dc2626;
+  font-size: 0.85rem;
+  font-weight: 500;
+  margin: 0;
+}
+
+.upload-success {
+  margin-top: 1.25rem;
+  padding: 0.85rem 1rem;
+  background: var(--green-50);
+  border: 1px solid var(--green-100);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.upload-success p {
+  color: var(--green-700);
   font-size: 0.85rem;
   font-weight: 500;
   margin: 0;

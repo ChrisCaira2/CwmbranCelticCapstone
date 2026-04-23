@@ -22,10 +22,12 @@ function App() {
   const [file, setFile] = useState(null)
   const [dragOver, setDragOver] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [importingVeo, setImportingVeo] = useState(false)
   const [progress, setProgress] = useState(0)
   const [games, setGames] = useState([])
   const [selectedGame, setSelectedGame] = useState(null)
   const [error, setError] = useState(null)
+  const [importMessage, setImportMessage] = useState(null)
   const inputRef = useRef()
 
   const handleFile = (f) => {
@@ -41,11 +43,28 @@ function App() {
     handleFile(e.dataTransfer.files[0])
   }
 
+  const mergeGames = (incomingGames) => {
+    setGames((prev) => {
+      const merged = [...incomingGames, ...prev]
+      const deduped = []
+      const seen = new Set()
+
+      merged.forEach((game) => {
+        if (seen.has(game.id)) return
+        seen.add(game.id)
+        deduped.push(game)
+      })
+
+      return deduped
+    })
+  }
+
   const handleUpload = async () => {
     if (!file) return
     setUploading(true)
     setProgress(0)
     setError(null)
+    setImportMessage(null)
 
     try {
       const formData = new FormData()
@@ -80,7 +99,7 @@ function App() {
       }))
       if (!game.date) game.date = new Date().toISOString().split('T')[0]
 
-      setGames((prev) => [game, ...prev])
+      mergeGames([game])
     } catch (err) {
       setError(err.message)
     }
@@ -88,6 +107,47 @@ function App() {
     setUploading(false)
     setFile(null)
     setProgress(0)
+  }
+
+  const handleVeoImport = async () => {
+    setImportingVeo(true)
+    setError(null)
+    setImportMessage(null)
+
+    try {
+      const response = await fetch(`${API_URL}/api/import/veo`, {
+        method: 'POST',
+      })
+
+      const payload = await response.json()
+      if (!response.ok) {
+        throw new Error(payload.error || 'Veo import failed')
+      }
+
+      const importedGames = (payload.games || []).map((game) => ({
+        ...game,
+        date: game.date || new Date().toISOString().split('T')[0],
+        categories: (game.categories || []).map((cat) => ({
+          ...cat,
+          icon: CATEGORY_ICONS[cat.type] || '🎬',
+          videoUrl: cat.videoUrl ? `${API_URL}${cat.videoUrl}` : '',
+        })),
+      }))
+
+      mergeGames(importedGames)
+
+      const importedCount = importedGames.length
+      const skippedCount = (payload.skipped || []).length
+      setImportMessage(
+        skippedCount > 0
+          ? `Imported ${importedCount} match${importedCount === 1 ? '' : 'es'} from Veo. Skipped ${skippedCount}.`
+          : `Imported ${importedCount} match${importedCount === 1 ? '' : 'es'} from Veo.`
+      )
+    } catch (err) {
+      setError(err.message)
+    }
+
+    setImportingVeo(false)
   }
 
   const formatSize = (bytes) => {
@@ -114,6 +174,19 @@ function App() {
             <div className="upload-card">
               <h2>Upload Game Film</h2>
               <p>Upload a .zip file containing your game clips to get started.</p>
+
+              <div className="import-actions">
+                <button
+                  className="secondary-btn"
+                  onClick={handleVeoImport}
+                  disabled={uploading || importingVeo}
+                >
+                  {importingVeo ? 'Importing from Veo...' : 'Import from Veo'}
+                </button>
+                <p className="import-help">
+                  Uses a backend Playwright importer when Veo session settings are configured.
+                </p>
+              </div>
 
               <div
                 className={`dropzone${dragOver ? ' drag-over' : ''}`}
@@ -171,6 +244,12 @@ function App() {
               {error && (
                 <div className="upload-error">
                   <p>{error}</p>
+                </div>
+              )}
+
+              {importMessage && (
+                <div className="upload-success">
+                  <p>{importMessage}</p>
                 </div>
               )}
             </div>

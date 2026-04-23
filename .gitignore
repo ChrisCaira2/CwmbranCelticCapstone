@@ -1,3 +1,7 @@
 backend/output/
 __pycache__/
 *.pyc
+.env.example
+playwright/.auth/
+backend/.auth/
+storage-state.json
