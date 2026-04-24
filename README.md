@@ -29,6 +29,8 @@ In another terminal tab:
 
 ```
 cd backend
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -39,7 +41,6 @@ You need **two terminals** running at the same time:
 **Terminal 1 — Backend:**
 ```
 cd backend
-source .venv/bin/activate
 set -a
 source .env
 set +a
